@@ -3,16 +3,12 @@
 // elements with createElement (no JSX), so nothing external needs resolving at
 // bundle time.
 
+import type { Attributes, ComponentType, ReactElement, ReactNode } from "react";
 import type { SafelightAPI } from "./safelight";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type ReactNS = any;
-
-let _react: ReactNS | null = null;
 let _api: SafelightAPI | null = null;
 
 export function initRuntime(api: SafelightAPI): void {
-  _react = api.react;
   _api = api;
 }
 
@@ -21,13 +17,16 @@ export function api(): SafelightAPI {
   return _api;
 }
 
-export function R(): ReactNS {
-  if (!_react) throw new Error("[advanced-denoise] runtime used before activate()");
-  return _react;
-}
+type WithoutChildren<P> = "children" extends keyof P ? Omit<P, "children"> : P;
 
-/** createElement shorthand. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function h(type: any, props?: any, ...children: any[]): any {
-  return R().createElement(type, props, ...children);
+/** createElement with the children as arguments, so a component whose props
+ *  require `children` (Section, Stack) needn't repeat them in `props`. */
+export function h<P extends object>(
+  type: string | ComponentType<P>,
+  props?: (Attributes & WithoutChildren<P>) | null,
+  ...children: ReactNode[]
+): ReactElement {
+  // createElement types `props` as the component's whole props; the children
+  // left out of them arrive as arguments, which createElement puts back.
+  return api().react.createElement(type as string | ComponentType<WithoutChildren<P>>, props, ...children);
 }

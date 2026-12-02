@@ -1,74 +1,97 @@
 // Denoise controls rendered INSIDE the core Detail panel (the "develop-detail"
-// slot). Shows the active method's knobs; sliders write the develop param bag by
-// qualified key, which feeds the method's GPU stage. The slot itself is only
+// slot). Shows the knobs of the open photo's method; sliders write the develop
+// param bag by qualified key, which feeds the GPU stage. The slot itself is only
 // registered while a method is active (see index.ts applyMethod), so when "off"
 // this component isn't mounted at all and the panel shows its built-in NR sliders.
-//
-// Inline styles + CSS variables (runtime-loaded extensions aren't Tailwind-scanned).
 
 import { h, api } from "./runtime";
 import type { DevelopState } from "./safelight";
-import { STAGE_ID, controlsFor, normalizeMethod, type Method, type Knob } from "./methods";
+import { ALGO_CODE, ALGO_KEY, STAGE_ID, controlsFor, methodFromCode, normalizeMethod, type Method, type Knob } from "./methods";
 
-const METHOD_LABELS: Record<Method, string> = {
-  off: "Off",
-  wavelet: "Wavelet",
-  bilateral: "Bilateral",
-  nlm: "Non-local means",
-};
+type ActiveMethod = Exclude<Method, "off">;
+
+const METHOD_OPTIONS: { value: ActiveMethod; label: string; title: string }[] = [
+  { value: "wavelet", label: "Wavelet", title: "Wavelet (à trous): removes noise at five scales and keeps the detail that stands above it" },
+  { value: "bilateral", label: "Bilateral", title: "Bilateral: fast edge-aware smoothing, good for heavy colour noise" },
+  { value: "nlm", label: "NLM", title: "Non-local means: patch matching for the finest grain; the slowest" },
+];
+
+// History steps read "<panel title> <control>", as the core Detail panel's do.
+const TITLE = "Noise Reduction";
+
+const ALGO_QK = `${STAGE_ID}.${ALGO_KEY}`;
+
+// Core's Slider prints its value as given and snaps only what it writes, so a
+// stored value off the step (a preset, an import, float drift) is snapped for
+// display the way the Slider snaps, as Detail's own sliders do. Not clamped:
+// core flags out-of-range values.
+function snapTo(v: number, step: number, min: number): number {
+  const decimals = (String(step).split(".")[1] ?? "").length;
+  return Number((Math.round((v - min) / step) * step + min).toFixed(decimals));
+}
 
 export function DenoiseControls() {
   const react = api().react;
   const useDevelopStore = api().stores.useDevelopStore;
   const { Slider } = api().components;
-  const { Section } = api().ui;
+  const { Section, Stack, SegmentedControl } = api().ui;
 
-  // Track the active method; re-render when it changes in Preferences.
-  const [method, setMethod] = react.useState(
-    () => normalizeMethod(api().settings.get<unknown>("method", "off")),
-  ) as [Method, (m: Method) => void];
+  const [preferred, setPreferred] = react.useState<Method>(() => normalizeMethod(api().settings.get<unknown>("method", "off")));
   react.useEffect(() => {
     return api().settings.onChange((key: string, value: unknown) => {
-      if (key === "method") setMethod(normalizeMethod(value));
+      if (key === "method") setPreferred(normalizeMethod(value));
     });
   }, []);
 
   const paramBag = useDevelopStore((s: DevelopState) => s.paramBag);
   const setDynParam = useDevelopStore((s: DevelopState) => s.setDynParam);
   const commitEdit = useDevelopStore((s: DevelopState) => s.commitEdit);
-  // Drives the shader's CTRL-view preview uniform. Replacing the built-in NR
-  // sliders dropped this — re-wire it so Alt/Ctrl-dragging a denoise knob shows
-  // the same luminance/chroma visualization the core sliders do.
+  // Alt/Ctrl-drag preview: the same luminance/chroma view the built-in NR sliders show.
   const setSharpenViz = useDevelopStore((s: DevelopState) => s.setSharpenViz);
 
+  // Defensive: the slot is unregistered when "off", but guard the transient
+  // frame during a Preference switch.
+  if (preferred === "off") return null;
+  const stored = methodFromCode(paramBag[ALGO_QK]);
+  const method = stored ?? preferred;
   const knobs = controlsFor(method);
-  // Defensive: the slot is unregistered when "off", so this normally won't render
-  // with an empty knob set — but guard the transient frame during a method switch.
-  if (knobs.length === 0) return null;
 
   const row = (knob: Knob) => {
     const qk = `${STAGE_ID}.${knob.key}`;
     const raw = paramBag[qk];
     const value = typeof raw === "number" ? raw : knob.default;
+    const viz = knob.viz;
     return h(Slider, {
       key: knob.key,
       label: knob.label,
-      value,
+      value: snapTo(value, knob.step, knob.min),
       min: knob.min,
       max: knob.max,
       step: knob.step,
       defaultValue: knob.default,
-      onChange: (v: number) => setDynParam(qk, v),
-      onCommit: () => commitEdit(`Denoise ${knob.label}`),
-      onModifierPreview: knob.viz
-        ? (active: boolean) => setSharpenViz(active ? knob.viz! : 0)
-        : undefined,
+      onChange: (v: number) => {
+        // The photo keeps the method it was first denoised with, whatever the
+        // Preference says later.
+        if (!stored) setDynParam(ALGO_QK, ALGO_CODE[method]);
+        setDynParam(qk, v);
+      },
+      onCommit: () => commitEdit(`${TITLE} ${knob.label}`),
+      onModifierPreview: viz ? (active: boolean) => setSharpenViz(active ? viz : 0) : undefined,
     });
   };
 
-  return h(
-    Section,
-    { title: `Noise Reduction · ${METHOD_LABELS[method]}` },
-    h("div", { style: { display: "flex", flexDirection: "column", gap: "1px" } }, knobs.map(row)),
-  );
+  const picker = h(SegmentedControl, {
+    key: "method",
+    size: "sm",
+    value: method,
+    options: METHOD_OPTIONS,
+    onChange: (v: string) => {
+      const next = normalizeMethod(v);
+      if (next === "off" || (next === method && stored)) return;
+      setDynParam(ALGO_QK, ALGO_CODE[next]);
+      void commitEdit(`${TITLE} Method`);
+    },
+  });
+
+  return h(Section, { title: TITLE }, h(Stack, { gap: 2 }, picker, ...knobs.map(row)));
 }

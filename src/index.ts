@@ -1,34 +1,31 @@
-// Advanced Denoise — SafeLight extension entry point.
+// Advanced Denoise — Safelight extension entry point.
 //
-// One denoise method is chosen in Preferences ▸ Extensions ▸ Advanced Denoise.
-// Selecting a method registers ONLY that method's GPU stage (so only its passes
-// compile + run); its controls render inside the core Detail panel via the
-// "develop-detail" slot and feed values through the develop param bag. Choosing
-// "Off" unregisters the stage entirely. Persistence / undo / presets / export /
-// loupe all work through the host's generic processing-stage framework.
+// Preferences ▸ Extensions ▸ Advanced Denoise turns the extension's denoiser on
+// and picks the method a photo starts with. Each photo then keeps its own method
+// (stored in its edit, switchable in the Detail panel), so changing the
+// Preference doesn't re-render photos already denoised. The controls render
+// inside the core Detail panel via the "develop-detail" slot and feed values
+// through the develop param bag. "Off" leaves a stage that renders nothing.
+// Persistence / undo / presets / export / loupe all work through the host's
+// generic processing-stage framework.
 
 import type { SafelightAPI } from "./safelight";
 import { initRuntime } from "./runtime";
-import { STAGE_ID, normalizeMethod, stageFor } from "./methods";
+import { STAGE_ID, idleStage, normalizeMethod, stageFor } from "./methods";
 import { DenoiseControls } from "./controls";
 
 const METHOD_KEY = "method";
 const SLOT_ID = `${STAGE_ID}.controls`;
 
-// Register the GPU stage AND the Detail-panel controls together, gated on the
-// method. With a method active, both go in. With "off" both come out — and
-// removing the develop-detail slot is what lets the core Detail panel fall back
-// to its built-in NR sliders (the panel keys that fallback on the slot being
-// empty, so a slot that merely renders null isn't enough — it must be gone).
+// "off" swaps the stage for idleStage rather than unregistering it, so the
+// stage keeps its place in core's order, and removes the develop-detail slot:
+// the core Detail panel falls back to its built-in NR sliders only when the
+// slot is gone, not when it renders null.
 function applyMethod(api: SafelightAPI, method: unknown): void {
   const stage = stageFor(method);
-  if (!stage) {
-    api.unregisterProcessingStage(STAGE_ID);
-    api.unregisterSlot(SLOT_ID);
-  } else {
-    api.registerProcessingStage(stage);
-    api.registerSlot({ id: SLOT_ID, slot: "develop-detail", component: DenoiseControls });
-  }
+  api.registerProcessingStage(stage ?? idleStage());
+  if (stage) api.registerSlot({ id: SLOT_ID, slot: "develop-detail", component: DenoiseControls });
+  else api.unregisterSlot(SLOT_ID);
 }
 
 export function activate(api: SafelightAPI): void {
@@ -40,7 +37,7 @@ export function activate(api: SafelightAPI): void {
       {
         key: METHOD_KEY,
         label: "Denoise method",
-        hint: "Which noise-reduction algorithm runs in Develop. Only the selected method is active, and its controls appear under Detail ▸ Noise Reduction. 'Off' restores the built-in noise reduction.",
+        hint: "The method a photo starts with when you first denoise it. Each photo keeps its own method, which you can change under Detail ▸ Noise Reduction. 'Off' uses the built-in noise reduction for every photo instead.",
         type: "select",
         default: "off",
         options: [
@@ -53,8 +50,6 @@ export function activate(api: SafelightAPI): void {
     ],
   });
 
-  // Apply the saved method now (registers the stage + controls slot when a
-  // method is active, leaves both out when "off"), and follow dropdown changes.
   applyMethod(api, normalizeMethod(api.settings.get<unknown>(METHOD_KEY, "off")));
   api.settings.onChange((key, value) => {
     if (key === METHOD_KEY) applyMethod(api, normalizeMethod(value));

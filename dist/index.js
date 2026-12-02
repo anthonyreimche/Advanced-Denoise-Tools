@@ -1,19 +1,15 @@
-let m = null, u = null;
-function O(e) {
-  m = e.react, u = e;
+let b = null;
+function U(e) {
+  b = e;
 }
-function s() {
-  if (!u) throw new Error("[advanced-denoise] api used before activate()");
-  return u;
+function i() {
+  if (!b) throw new Error("[advanced-denoise] api used before activate()");
+  return b;
 }
-function T() {
-  if (!m) throw new Error("[advanced-denoise] runtime used before activate()");
-  return m;
+function m(e, o, ...s) {
+  return i().react.createElement(e, o, ...s);
 }
-function _(e, a, ...o) {
-  return T().createElement(e, a, ...o);
-}
-const r = "advanced-denoise.nr", t = {
+const d = "advanced-denoise.nr", u = 6, h = 3, R = "algo", _ = { wavelet: 1, bilateral: 2, nlm: 3 }, a = {
   lumAmt: { key: "lumAmt", label: "Luminance", min: 0, max: 100, step: 1, default: 0, viz: 3 },
   colAmt: { key: "colAmt", label: "Colour", min: 0, max: 100, step: 1, default: 0, viz: 4 },
   detail: { key: "detail", label: "Detail", min: 0, max: 100, step: 1, default: 50, viz: 3 },
@@ -21,190 +17,275 @@ const r = "advanced-denoise.nr", t = {
   shadow: { key: "shadow", label: "Shadows", min: 0, max: 100, step: 1, default: 0, viz: 3 },
   highlight: { key: "highlight", label: "Highlights", min: 0, max: 100, step: 1, default: 0, viz: 3 },
   radius: { key: "radius", label: "Radius", min: 1, max: 3, step: 0.1, default: 2, viz: 3 },
-  strength: { key: "strength", label: "Strength", min: 0, max: 100, step: 1, default: 0, viz: 3 },
+  bilateralDetail: { key: "bilateralDetail", label: "Detail", min: 0, max: 100, step: 1, default: 50, viz: 3 },
+  strength: { key: "strength", label: "Strength", min: 0, max: 100, step: 1, default: 50, viz: 3 },
   quality: { key: "quality", label: "Quality", min: 0, max: 100, step: 1, default: 0, viz: 3 }
-}, c = (e) => ({
+}, z = (e) => ({
   key: e.key,
   glslType: "float",
   default: e.default,
   range: { min: e.min, max: e.max, step: e.step },
   label: e.label
-}), P = [t.lumAmt, t.colAmt, t.shadow, t.highlight].map(c), N = `
+}), B = (e) => ({
+  key: R,
+  glslType: "float",
+  default: _[e],
+  range: { min: 1, max: 3, step: 1 },
+  label: "Method"
+}), l = {
+  zone: "clamp(1.0 + (shadow / 100.0) * (1.0 - smoothstep(0.0, 0.35, _lz)) + (highlight / 100.0) * smoothstep(0.15, 0.6, _lz), 0.0, 2.0)",
+  atrousThreshold: "0.1 * pow(0.06, detail / 100.0) * (_pass < 0.5 ? 0.89 : 0.2 * pow(0.47, _pass - 1.0)) * _zone",
+  atrousDeviation: "sqrt(max(_ls, 1e-5)) - _r0",
+  atrousSpread: "max(_m2 - _a * (2.0 * _m1 - _a), 0.0)",
+  atrousStandOut: "sqrt(1.4 * _e) / max(_T, 1e-6)",
+  shrinkKeep: "_x * _x / (_x * _x + 1.0)",
+  atrousLuma: "_lS + (_lD - _lS) * _kL",
+  chromaDiff: "sqrt(max(_s, 0.0)) - _rc - _dl",
+  atrousColourWeight: "exp(-(_dl * _dl) / (2.0 * 0.06 * 0.06) - _dc2 / (2.0 * 0.08 * 0.08))",
+  atrousRecombine: "_E / _lE * _L",
+  edgeLumaDiff: "sqrt(max(_ls, 0.0)) - sqrt(max(_lc, 0.0))",
+  bilateralReach: "floor(2.0 * radius + 0.001)",
+  bilateralSpatial: "exp(-_d2 / (8.0 * radius * radius))",
+  bilateralEdge: "mix(0.05, 0.011, bilateralDetail / 100.0)",
+  bilateralRange: "exp(-(_dl * _dl) / (2.0 * _edge * _edge + 1e-6))",
+  nlmH2: "0.00025 * pow(300.0, strength / 100.0)",
+  nlmRing: "_r > 2.5 ? 0.4 * quality / 100.0 : 1.0",
+  nlmDiff: "sqrt(max(_pa, 0.0)) - sqrt(max(_pb, 0.0))",
+  nlmWeight: "_ring / (1.0 + (_pd / (_h2 + 1e-6)) * (_pd / (_h2 + 1e-6)))",
+  lumaRatio: "min(_nl / _lc, 1.25)",
+  recombine: "_ch * (_lc * _k) + _chD * (_nl - _lc * _k)"
+}, G = [a.lumAmt, a.colAmt].map(z), H = `
 float _la = lumAmt / 100.0;
 float _ca = colAmt / 100.0;
 if (_la > 0.001 || _ca > 0.001) {
   float _lc = max(luma(max(lin, 0.0)), 1e-4);
-  float _zone = clamp(1.0
-    + (shadow / 100.0) * (1.0 - smoothstep(0.0, 0.35, _lc))
-    - (highlight / 100.0) * smoothstep(0.65, 1.0, _lc), 0.0, 2.0);
   vec3 _den = stageResult;
   float _ld = max(luma(max(_den, 0.0)), 1e-4);
-  float _nl = mix(_lc, _ld, clamp(_la * _zone, 0.0, 1.0));
+  float _nl = mix(_lc, _ld, clamp(_la, 0.0, 1.0));
   vec3 _chC = lin / _lc;
   vec3 _chD = _den / _ld;
-  vec3 _ch = mix(_chC, _chD, clamp(_ca * _zone, 0.0, 1.0));
-  lin = _ch * _nl;
+  vec3 _ch = mix(_chC, _chD, clamp(_ca, 0.0, 1.0));
+  float _k = ${l.lumaRatio};
+  lin = ${l.recombine};
 }
-`, R = `
+`, W = `
 float b3w(int d) { d = d < 0 ? -d : d; return d == 0 ? 0.375 : (d == 1 ? 0.25 : 0.0625); }
-`, I = `
-{
-  if (uPassIndex < int(scales)) {
-    float _dpr = detail / 100.0;
-    vec3 _ctr = c;
+float adnKeep(float _x) { return ${l.shrinkKeep}; }
+float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
+`, F = `
+    float _sc = exp2(_pass);
+    vec3 _rc = sqrt(max(_ctr, 0.0));
     float _lc = luma(_ctr);
-    float _sig = mix(0.6, 0.04, _dpr);
-    float _sc = exp2(float(uPassIndex));
-    vec3 _acc = vec3(0.0);
-    float _w = 0.0;
+    float _r0 = sqrt(max(_lc, 1e-5));
+    vec3 _S = vec3(0.0);
+    vec3 _E = vec3(0.0);
+    float _we = 0.0;
+    float _m1 = 0.0;
+    float _m2 = 0.0;
     for (int dy = -2; dy <= 2; dy++) {
       for (int dx = -2; dx <= 2; dx++) {
-        vec2 _o = vec2(float(dx), float(dy)) * _sc * uTexel;
-        vec3 _s = readPrev(vUv + _o);
-        float _sp = b3w(dx) * b3w(dy);
-        float _dl = luma(_s) - _lc;
-        float _ew = exp(-(_dl * _dl) / (2.0 * _sig * _sig + 1e-6));
-        float _ww = _sp * _ew;
+        vec3 _s = readPrev(vUv + vec2(float(dx), float(dy)) * _sc * uTexel);
+        float _b = b3w(dx) * b3w(dy);
+        _S += _s * _b;
+        float _ls = luma(_s);
+        float _u = ${l.atrousDeviation};
+        _m1 += _b * _u;
+        _m2 += _b * _u * _u;
+        float _dl = ${l.edgeLumaDiff};
+        vec3 _dv = ${l.chromaDiff};
+        float _dc2 = dot(_dv, _dv);
+        float _ww = _b * ${l.atrousColourWeight};
+        _E += _s * _ww;
+        _we += _ww;
+      }
+    }
+    _E /= _we;
+    float _lS = max(luma(max(_S, 0.0)), 1e-5);
+    float _lD = max(luma(max(_ctr, 0.0)), 1e-5);
+    float _lE = max(luma(max(_E, 0.0)), 1e-5);
+    float _lz = _lS;
+    float _zone = ${l.zone};
+    float _T = ${l.atrousThreshold};
+    float _a = sqrt(_lS) - _r0;
+    float _e = ${l.atrousSpread};
+    float _kL = adnKeep(${l.atrousStandOut});
+    float _L = ${l.atrousLuma};
+    c = ${l.atrousRecombine};
+`, V = `
+    float _edge = ${l.bilateralEdge};
+    float _reach = ${l.bilateralReach};
+    float _lc = 0.0;
+    for (int gy = -1; gy <= 1; gy++) {
+      for (int gx = -1; gx <= 1; gx++) {
+        _lc += adnTent(gx) * adnTent(gy) * luma(readPrev(vUv + vec2(float(gx), float(gy)) * uTexel));
+      }
+    }
+    vec3 _acc = vec3(0.0);
+    float _w = 0.0;
+    for (int dy = -${u}; dy <= ${u}; dy++) {
+      for (int dx = -${u}; dx <= ${u}; dx++) {
+        vec2 _o = vec2(float(dx), float(dy));
+        if (abs(_o.x) > _reach || abs(_o.y) > _reach) continue;
+        vec3 _s = readPrev(vUv + _o * uTexel);
+        float _d2 = dot(_o, _o);
+        float _sp = ${l.bilateralSpatial};
+        float _ls = luma(_s);
+        float _dl = ${l.edgeLumaDiff};
+        float _ww = _sp * ${l.bilateralRange};
         _acc += _s * _ww;
         _w += _ww;
       }
     }
     c = _w > 0.0 ? _acc / _w : _ctr;
-  }
-}
-`, q = `
-{
-  float _edge = mix(0.25, 0.03, detail / 100.0);
-  vec3 _ctr = c;
-  float _lc = luma(_ctr);
-  vec3 _acc = vec3(0.0);
-  float _w = 0.0;
-  for (int dy = -2; dy <= 2; dy++) {
-    for (int dx = -2; dx <= 2; dx++) {
-      vec2 _o = vec2(float(dx), float(dy)) * radius * uTexel;
-      vec3 _s = readPrev(vUv + _o);
-      float _sp = exp(-float(dx * dx + dy * dy) / 8.0);
-      float _dl = luma(_s) - _lc;
-      float _rw = exp(-(_dl * _dl) / (2.0 * _edge * _edge + 1e-6));
-      float _ww = _sp * _rw;
-      _acc += _s * _ww;
-      _w += _ww;
-    }
-  }
-  c = _w > 0.0 ? _acc / _w : _ctr;
-}
-`, C = `
-{
-  float _h2 = mix(0.05, 0.004, strength / 100.0);
-  float _q = mix(1.0, 2.0, quality / 100.0);
-  vec3 _ctr = c;
-  vec3 _acc = vec3(0.0);
-  float _w = 0.0;
-  for (int sy = -2; sy <= 2; sy++) {
-    for (int sx = -2; sx <= 2; sx++) {
-      float _pd = 0.0;
-      for (int py = -1; py <= 1; py++) {
-        for (int px = -1; px <= 1; px++) {
-          vec3 _pa = readPrev(vUv + vec2(float(px), float(py)) * uTexel);
-          vec3 _pb = readPrev(vUv + vec2(float(sx + px), float(sy + py)) * _q * uTexel);
-          vec3 _dd = _pa - _pb;
-          _pd += dot(_dd, _dd);
+`, j = `
+    float _h2 = ${l.nlmH2};
+    vec3 _acc = vec3(0.0);
+    float _w = 0.0;
+    for (int sy = -${h}; sy <= ${h}; sy++) {
+      for (int sx = -${h}; sx <= ${h}; sx++) {
+        vec2 _off = vec2(float(sx), float(sy));
+        float _r = max(abs(_off.x), abs(_off.y));
+        float _ring = ${l.nlmRing};
+        if (_ring <= 0.0) continue;
+        float _pd = 0.0;
+        for (int py = -1; py <= 1; py++) {
+          for (int px = -1; px <= 1; px++) {
+            vec2 _p = vec2(float(px), float(py));
+            vec3 _pa = readPrev(vUv + _p * uTexel);
+            vec3 _pb = readPrev(vUv + (_off + _p) * uTexel);
+            vec3 _dd = ${l.nlmDiff};
+            _pd += dot(_dd, _dd);
+          }
         }
+        _pd /= 9.0;
+        float _ww = ${l.nlmWeight};
+        vec3 _s = readPrev(vUv + _off * uTexel);
+        _acc += _s * _ww;
+        _w += _ww;
       }
-      _pd /= 9.0;
-      float _ww = exp(-_pd / (_h2 + 1e-6));
-      vec3 _s = readPrev(vUv + vec2(float(sx), float(sy)) * _q * uTexel);
-      _acc += _s * _ww;
-      _w += _ww;
     }
-  }
-  c = _w > 0.0 ? _acc / _w : _ctr;
+    c = _w > 0.0 ? _acc / _w : _ctr;
+`, Q = `
+{
+  int _alg = int(algo + 0.5);
+  float _pass = float(uPassIndex);
+  vec3 _ctr = c;
+  if (_alg == ${_.bilateral}) {
+    if (uPassIndex == 0) {${V}    }
+  } else if (_alg == ${_.nlm}) {
+    if (uPassIndex == 0) {${j}    }
+  } else if (uPassIndex < int(scales)) {${F}  }
 }
-`, w = {
-  wavelet: [t.lumAmt, t.detail, t.colAmt, t.scales, t.shadow, t.highlight],
-  bilateral: [t.lumAmt, t.colAmt, t.radius, t.detail],
-  nlm: [t.lumAmt, t.colAmt, t.strength, t.quality]
+`, Y = [
+  a.detail,
+  a.scales,
+  a.shadow,
+  a.highlight,
+  a.radius,
+  a.bilateralDetail,
+  a.strength,
+  a.quality
+], O = {
+  wavelet: [a.lumAmt, a.detail, a.colAmt, a.scales, a.shadow, a.highlight],
+  bilateral: [a.lumAmt, a.colAmt, a.radius, a.bilateralDetail],
+  nlm: [a.lumAmt, a.colAmt, a.strength, a.quality]
 };
-function i(e) {
-  return typeof e == "string" && Object.prototype.hasOwnProperty.call(w, e) ? e : "off";
+function r(e) {
+  return typeof e == "string" && Object.prototype.hasOwnProperty.call(O, e) ? e : "off";
 }
-function M(e) {
-  const a = i(e);
-  return a === "off" ? [] : w[a];
+function X(e) {
+  return Object.keys(_).find((s) => _[s] === e) ?? null;
 }
-function U(e) {
-  const a = i(e);
-  if (a === "off") return null;
-  const o = {
-    id: r,
+function J(e) {
+  const o = r(e);
+  return o === "off" ? [] : O[o];
+}
+function Z() {
+  return { id: d, name: "Advanced Denoise", phase: "scene-linear", glsl: "", uniforms: [] };
+}
+function ee(e) {
+  const o = r(e);
+  if (o === "off") return null;
+  const s = [B(o), ...Y.map(z)];
+  return {
+    id: d,
     name: "Advanced Denoise",
     phase: "noise-reduction",
     priority: 40,
-    glsl: N,
-    uniforms: P
-  };
-  return a === "wavelet" ? {
-    ...o,
+    glsl: H,
+    // Each uniform here is one more in the main develop program, which a busy
+    // profile fills; over its limit core refuses the stage and exports lose
+    // the denoise. The pass settings ride presets and Copy Settings as data
+    // keys instead.
+    uniforms: G,
+    dataKeys: s.map((c) => c.key),
     passes: [
-      { glsl: I, helpers: R, iterations: 5, uniforms: [t.detail, t.scales].map(c) }
+      {
+        glsl: Q,
+        helpers: W,
+        iterations: 5,
+        uniforms: s
+      }
     ]
-  } : a === "bilateral" ? {
-    ...o,
-    passes: [{ glsl: q, iterations: 1, uniforms: [t.radius, t.detail].map(c) }]
-  } : {
-    ...o,
-    passes: [{ glsl: C, iterations: 1, uniforms: [t.strength, t.quality].map(c) }]
   };
 }
-const B = {
-  off: "Off",
-  wavelet: "Wavelet",
-  bilateral: "Bilateral",
-  nlm: "Non-local means"
-};
-function G() {
-  const e = s().react, a = s().stores.useDevelopStore, { Slider: o } = s().components, { Section: y } = s().ui, [p, S] = e.useState(
-    () => i(s().settings.get("method", "off"))
-  );
-  e.useEffect(() => s().settings.onChange((l, n) => {
-    l === "method" && S(i(n));
+const te = [
+  { value: "wavelet", label: "Wavelet", title: "Wavelet (à trous): removes noise at five scales and keeps the detail that stands above it" },
+  { value: "bilateral", label: "Bilateral", title: "Bilateral: fast edge-aware smoothing, good for heavy colour noise" },
+  { value: "nlm", label: "NLM", title: "Non-local means: patch matching for the finest grain; the slowest" }
+], x = "Noise Reduction", y = `${d}.${R}`;
+function ae(e, o, s) {
+  const c = (String(o).split(".")[1] ?? "").length;
+  return Number((Math.round((e - s) / o) * o + s).toFixed(c));
+}
+function le() {
+  const e = i().react, o = i().stores.useDevelopStore, { Slider: s } = i().components, { Section: c, Stack: P, SegmentedControl: k } = i().ui, [S, C] = e.useState(() => r(i().settings.get("method", "off")));
+  e.useEffect(() => i().settings.onChange((t, n) => {
+    t === "method" && C(r(n));
   }), []);
-  const A = a((l) => l.paramBag), b = a((l) => l.setDynParam), D = a((l) => l.commitEdit), L = a((l) => l.setSharpenViz), v = M(p);
-  if (v.length === 0) return null;
-  const z = (l) => {
-    const n = `${r}.${l.key}`, h = A[n], E = typeof h == "number" ? h : l.default;
-    return _(o, {
-      key: l.key,
-      label: l.label,
-      value: E,
-      min: l.min,
-      max: l.max,
-      step: l.step,
-      defaultValue: l.default,
-      onChange: (d) => b(n, d),
-      onCommit: () => D(`Denoise ${l.label}`),
-      onModifierPreview: l.viz ? (d) => L(d ? l.viz : 0) : void 0
+  const $ = o((t) => t.paramBag), p = o((t) => t.setDynParam), D = o((t) => t.commitEdit), N = o((t) => t.setSharpenViz);
+  if (S === "off") return null;
+  const v = X($[y]), f = v ?? S, q = J(f), I = (t) => {
+    const n = `${d}.${t.key}`, L = $[n], K = typeof L == "number" ? L : t.default, E = t.viz;
+    return m(s, {
+      key: t.key,
+      label: t.label,
+      value: ae(K, t.step, t.min),
+      min: t.min,
+      max: t.max,
+      step: t.step,
+      defaultValue: t.default,
+      onChange: (g) => {
+        v || p(y, _[f]), p(n, g);
+      },
+      onCommit: () => D(`${x} ${t.label}`),
+      onModifierPreview: E ? (g) => N(g ? E : 0) : void 0
     });
-  };
-  return _(
-    y,
-    { title: `Noise Reduction · ${B[p]}` },
-    _("div", { style: { display: "flex", flexDirection: "column", gap: "1px" } }, v.map(z))
-  );
+  }, M = m(k, {
+    key: "method",
+    size: "sm",
+    value: f,
+    options: te,
+    onChange: (t) => {
+      const n = r(t);
+      n === "off" || n === f && v || (p(y, _[n]), D(`${x} Method`));
+    }
+  });
+  return m(c, { title: x }, m(P, { gap: 2 }, M, ...q.map(I)));
 }
-const f = "method", x = `${r}.controls`;
-function g(e, a) {
-  const o = U(a);
-  o ? (e.registerProcessingStage(o), e.registerSlot({ id: x, slot: "develop-detail", component: G })) : (e.unregisterProcessingStage(r), e.unregisterSlot(x));
+const w = "method", A = `${d}.controls`;
+function T(e, o) {
+  const s = ee(o);
+  e.registerProcessingStage(s ?? Z()), s ? e.registerSlot({ id: A, slot: "develop-detail", component: le }) : e.unregisterSlot(A);
 }
-function H(e) {
-  O(e), e.registerSettings({
+function oe(e) {
+  U(e), e.registerSettings({
     title: "Advanced Denoise",
     fields: [
       {
-        key: f,
+        key: w,
         label: "Denoise method",
-        hint: "Which noise-reduction algorithm runs in Develop. Only the selected method is active, and its controls appear under Detail ▸ Noise Reduction. 'Off' restores the built-in noise reduction.",
+        hint: "The method a photo starts with when you first denoise it. Each photo keeps its own method, which you can change under Detail ▸ Noise Reduction. 'Off' uses the built-in noise reduction for every photo instead.",
         type: "select",
         default: "off",
         options: [
@@ -215,14 +296,14 @@ function H(e) {
         ]
       }
     ]
-  }), g(e, i(e.settings.get(f, "off"))), e.settings.onChange((a, o) => {
-    a === f && g(e, i(o));
+  }), T(e, r(e.settings.get(w, "off"))), e.settings.onChange((o, s) => {
+    o === w && T(e, r(s));
   });
 }
-function $() {
+function se() {
 }
 export {
-  H as activate,
-  $ as deactivate
+  oe as activate,
+  se as deactivate
 };
 //# sourceMappingURL=index.js.map
