@@ -27,10 +27,14 @@ const ALGO = `${STAGE_ID}.${ALGO_KEY}`;
 
 function mount(method: string, bag: Record<string, unknown> = { [`${STAGE_ID}.strength`]: 0.4 }) {
   const calls: string[] = [];
+  const details: (string | undefined)[] = [];
   const state = {
     paramBag: bag,
     setDynParam: (key: string, value: unknown) => void calls.push(`set ${key}=${String(value)}`),
-    commitEdit: (label: string) => void calls.push(`commit ${label}`),
+    commitEdit: (label: string, options?: { detail?: string }) => {
+      calls.push(`commit ${label}`);
+      details.push(options?.detail);
+    },
     setSharpenViz: (mode: number) => void calls.push(`viz ${mode}`),
   };
   const host = {
@@ -45,7 +49,7 @@ function mount(method: string, bag: Record<string, unknown> = { [`${STAGE_ID}.st
     stores: { useDevelopStore: <T,>(select: (s: typeof state) => T) => select(state) },
   } as unknown as SafelightAPI;
   initRuntime(host);
-  return { tree: walk(DenoiseControls()), calls };
+  return { tree: walk(DenoiseControls()), calls, details };
 }
 
 describe("DenoiseControls", () => {
@@ -93,6 +97,15 @@ describe("DenoiseControls", () => {
     (first?.props.onCommit as () => void)();
     assert.ok(calls[0].startsWith(`set ${STAGE_ID}.`) && calls[0].endsWith("=0.7"), calls[0]);
     assert.match(calls[1], /^commit Noise Reduction /);
+  });
+
+  it("says the method and the value a knob commit set, since it may have stamped the method too", () => {
+    const { tree, calls, details } = mount("nlm", {});
+    const strength = tree.find((n) => n.type === Slider && n.props.label === "Strength");
+    (strength?.props.onChange as (v: number) => void)(30);
+    (strength?.props.onCommit as () => void)();
+    assert.equal(calls.length, 3);
+    assert.equal(details[0], "NLM · Strength 50");
   });
 
   it("shows a value snapped to its step, as the core sliders do", () => {

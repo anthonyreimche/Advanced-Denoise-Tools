@@ -104,6 +104,19 @@ describe("stageFor", () => {
   });
 });
 
+describe("the method's display", () => {
+  it("names the stored codes as the panel's buttons do", () => {
+    for (const method of ["wavelet", "bilateral", "nlm"] as const) {
+      const algo = stageFor(method)?.passes?.[0].uniforms?.find((u) => u.key === ALGO_KEY);
+      assert.deepEqual(algo?.display?.options, [
+        { value: 1, label: "Wavelet" },
+        { value: 2, label: "Bilateral" },
+        { value: 3, label: "NLM" },
+      ]);
+    }
+  });
+});
+
 describe("normalizeMethod", () => {
   it("keeps a known method and defaults the rest to off", () => {
     assert.equal(normalizeMethod("bilateral"), "bilateral");

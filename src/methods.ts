@@ -30,6 +30,8 @@ type ActiveMethod = Exclude<Method, "off">;
 /** The per-photo method uniform, `{STAGE_ID}.algo` in the param bag. */
 export const ALGO_KEY = "algo";
 export const ALGO_CODE: Record<ActiveMethod, number> = { wavelet: 1, bilateral: 2, nlm: 3 };
+/** The names the panel's method buttons and History give each method. */
+export const METHOD_LABELS: Record<ActiveMethod, string> = { wavelet: "Wavelet", bilateral: "Bilateral", nlm: "NLM" };
 
 export interface Knob {
   key: string;
@@ -73,6 +75,7 @@ const algoUniform = (method: ActiveMethod): UniformDeclaration => ({
   default: ALGO_CODE[method],
   range: { min: 1, max: 3, step: 1 },
   label: "Method",
+  display: { options: (Object.keys(ALGO_CODE) as ActiveMethod[]).map((m) => ({ value: ALGO_CODE[m], label: METHOD_LABELS[m] })) },
 });
 
 /** Scalar expressions spliced into the shaders as written. Each reads the same

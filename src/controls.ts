@@ -6,14 +6,14 @@
 
 import { h, api } from "./runtime";
 import type { DevelopState } from "./safelight";
-import { ALGO_CODE, ALGO_KEY, STAGE_ID, controlsFor, methodFromCode, normalizeMethod, type Method, type Knob } from "./methods";
+import { ALGO_CODE, ALGO_KEY, METHOD_LABELS, STAGE_ID, controlsFor, methodFromCode, normalizeMethod, type Method, type Knob } from "./methods";
 
 type ActiveMethod = Exclude<Method, "off">;
 
 const METHOD_OPTIONS: { value: ActiveMethod; label: string; title: string }[] = [
-  { value: "wavelet", label: "Wavelet", title: "Wavelet (à trous): removes noise at five scales and keeps the detail that stands above it" },
-  { value: "bilateral", label: "Bilateral", title: "Bilateral: fast edge-aware smoothing, good for heavy colour noise" },
-  { value: "nlm", label: "NLM", title: "Non-local means: patch matching for the finest grain; the slowest" },
+  { value: "wavelet", label: METHOD_LABELS.wavelet, title: "Wavelet (à trous): removes noise at five scales and keeps the detail that stands above it" },
+  { value: "bilateral", label: METHOD_LABELS.bilateral, title: "Bilateral: fast edge-aware smoothing, good for heavy colour noise" },
+  { value: "nlm", label: METHOD_LABELS.nlm, title: "Non-local means: patch matching for the finest grain; the slowest" },
 ];
 
 // History steps read "<panel title> <control>", as the core Detail panel's do.
@@ -75,7 +75,7 @@ export function DenoiseControls() {
         if (!stored) setDynParam(ALGO_QK, ALGO_CODE[method]);
         setDynParam(qk, v);
       },
-      onCommit: () => commitEdit(`${TITLE} ${knob.label}`),
+      onCommit: () => commitEdit(`${TITLE} ${knob.label}`, { detail: `${METHOD_LABELS[method]} · ${knob.label} ${snapTo(value, knob.step, knob.min)}` }),
       onModifierPreview: viz ? (active: boolean) => setSharpenViz(active ? viz : 0) : undefined,
     });
   };

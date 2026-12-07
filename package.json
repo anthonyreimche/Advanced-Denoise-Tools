@@ -1,6 +1,6 @@
 {
   "name": "safelight-advanced-denoise",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Advanced Denoise extension for Safelight — wavelet (à trous), bilateral and non-local-means noise reduction.",
   "type": "module",
   "scripts": {
