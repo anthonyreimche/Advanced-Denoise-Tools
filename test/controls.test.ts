@@ -9,6 +9,7 @@ import { DenoiseControls } from "../src/controls.ts";
 import { ALGO_CODE, ALGO_KEY, STAGE_ID } from "../src/methods.ts";
 import { initRuntime } from "../src/runtime.ts";
 import type { SafelightAPI } from "../src/safelight.d.ts";
+import { fakeI18n } from "./support/i18n.ts";
 
 interface Node {
   type: unknown;
@@ -44,6 +45,7 @@ function mount(method: string, bag: Record<string, unknown> = { [`${STAGE_ID}.st
       useEffect: () => undefined,
     },
     settings: { get: () => method, onChange: () => () => undefined },
+    i18n: fakeI18n().i18n,
     components: { Slider },
     ui: { Section, Stack, SegmentedControl },
     stores: { useDevelopStore: <T,>(select: (s: typeof state) => T) => select(state) },

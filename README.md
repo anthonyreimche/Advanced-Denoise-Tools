@@ -85,9 +85,17 @@ shows the photo's colour on its own, with its brightness evened out and its
 colour exaggerated, so colour noise stands out; every other knob shows the
 luminance result. Release to return to the normal view.
 
+## Languages
+
+From 1.3.0, on Safelight 3.2.11 or newer, the Noise Reduction controls and
+Preferences ▸ Advanced Denoise follow Safelight's language: English, French,
+German, Simplified Chinese and Traditional Chinese. The translations are in
+`locales/`, keyed by the English text. Undo's step names stay in English,
+because they are saved with the edit.
+
 ## Requirements
 
-Safelight 3.2.8 or later. Float render targets (`EXT_color_buffer_float`) are
+Safelight 3.2.11 or later. Float render targets (`EXT_color_buffer_float`) are
 used when available; without them the filter falls back to 8-bit.
 
 The denoise adds two settings to Safelight's main develop program, and the

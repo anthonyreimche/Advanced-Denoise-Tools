@@ -1,15 +1,15 @@
-let S = null;
-function U(e) {
-  S = e;
+let $ = null;
+function G(e) {
+  $ = e;
 }
 function r() {
-  if (!S) throw new Error("[advanced-denoise] api used before activate()");
-  return S;
+  if (!$) throw new Error("[advanced-denoise] api used before activate()");
+  return $;
 }
-function u(e, a, ...s) {
+function h(e, a, ...s) {
   return r().react.createElement(e, a, ...s);
 }
-const m = "advanced-denoise.nr", h = 6, p = 3, P = "algo", n = { wavelet: 1, bilateral: 2, nlm: 3 }, f = { wavelet: "Wavelet", bilateral: "Bilateral", nlm: "NLM" }, l = {
+const m = "advanced-denoise.nr", p = 6, v = 3, C = "algo", n = { wavelet: 1, bilateral: 2, nlm: 3 }, f = { wavelet: "Wavelet", bilateral: "Bilateral", nlm: "NLM" }, l = {
   lumAmt: { key: "lumAmt", label: "Luminance", min: 0, max: 100, step: 1, default: 0, viz: 3 },
   colAmt: { key: "colAmt", label: "Colour", min: 0, max: 100, step: 1, default: 0, viz: 4 },
   detail: { key: "detail", label: "Detail", min: 0, max: 100, step: 1, default: 50, viz: 3 },
@@ -20,14 +20,14 @@ const m = "advanced-denoise.nr", h = 6, p = 3, P = "algo", n = { wavelet: 1, bil
   bilateralDetail: { key: "bilateralDetail", label: "Detail", min: 0, max: 100, step: 1, default: 50, viz: 3 },
   strength: { key: "strength", label: "Strength", min: 0, max: 100, step: 1, default: 50, viz: 3 },
   quality: { key: "quality", label: "Quality", min: 0, max: 100, step: 1, default: 0, viz: 3 }
-}, C = (e) => ({
+}, N = (e) => ({
   key: e.key,
   glslType: "float",
   default: e.default,
   range: { min: e.min, max: e.max, step: e.step },
   label: e.label
-}), G = (e) => ({
-  key: P,
+}), W = (e) => ({
+  key: C,
   glslType: "float",
   default: n[e],
   range: { min: 1, max: 3, step: 1 },
@@ -55,7 +55,7 @@ const m = "advanced-denoise.nr", h = 6, p = 3, P = "algo", n = { wavelet: 1, bil
   nlmWeight: "_ring / (1.0 + (_pd / (_h2 + 1e-6)) * (_pd / (_h2 + 1e-6)))",
   lumaRatio: "min(_nl / _lc, 1.25)",
   recombine: "_ch * (_lc * _k) + _chD * (_nl - _lc * _k)"
-}, W = [l.lumAmt, l.colAmt].map(C), F = `
+}, F = [l.lumAmt, l.colAmt].map(N), j = `
 float _la = lumAmt / 100.0;
 float _ca = colAmt / 100.0;
 if (_la > 0.001 || _ca > 0.001) {
@@ -69,11 +69,11 @@ if (_la > 0.001 || _ca > 0.001) {
   float _k = ${o.lumaRatio};
   lin = ${o.recombine};
 }
-`, j = `
+`, V = `
 float b3w(int d) { d = d < 0 ? -d : d; return d == 0 ? 0.375 : (d == 1 ? 0.25 : 0.0625); }
 float adnKeep(float _x) { return ${o.shrinkKeep}; }
 float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
-`, V = `
+`, Q = `
     float _sc = exp2(_pass);
     vec3 _rc = sqrt(max(_ctr, 0.0));
     float _lc = luma(_ctr);
@@ -112,7 +112,7 @@ float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
     float _kL = adnKeep(${o.atrousStandOut});
     float _L = ${o.atrousLuma};
     c = ${o.atrousRecombine};
-`, Q = `
+`, Y = `
     float _edge = ${o.bilateralEdge};
     float _reach = ${o.bilateralReach};
     float _lc = 0.0;
@@ -123,8 +123,8 @@ float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
     }
     vec3 _acc = vec3(0.0);
     float _w = 0.0;
-    for (int dy = -${h}; dy <= ${h}; dy++) {
-      for (int dx = -${h}; dx <= ${h}; dx++) {
+    for (int dy = -${p}; dy <= ${p}; dy++) {
+      for (int dx = -${p}; dx <= ${p}; dx++) {
         vec2 _o = vec2(float(dx), float(dy));
         if (abs(_o.x) > _reach || abs(_o.y) > _reach) continue;
         vec3 _s = readPrev(vUv + _o * uTexel);
@@ -138,12 +138,12 @@ float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
       }
     }
     c = _w > 0.0 ? _acc / _w : _ctr;
-`, Y = `
+`, X = `
     float _h2 = ${o.nlmH2};
     vec3 _acc = vec3(0.0);
     float _w = 0.0;
-    for (int sy = -${p}; sy <= ${p}; sy++) {
-      for (int sx = -${p}; sx <= ${p}; sx++) {
+    for (int sy = -${v}; sy <= ${v}; sy++) {
+      for (int sx = -${v}; sx <= ${v}; sx++) {
         vec2 _off = vec2(float(sx), float(sy));
         float _r = max(abs(_off.x), abs(_off.y));
         float _ring = ${o.nlmRing};
@@ -166,18 +166,18 @@ float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
       }
     }
     c = _w > 0.0 ? _acc / _w : _ctr;
-`, X = `
+`, J = `
 {
   int _alg = int(algo + 0.5);
   float _pass = float(uPassIndex);
   vec3 _ctr = c;
   if (_alg == ${n.bilateral}) {
-    if (uPassIndex == 0) {${Q}    }
-  } else if (_alg == ${n.nlm}) {
     if (uPassIndex == 0) {${Y}    }
-  } else if (uPassIndex < int(scales)) {${V}  }
+  } else if (_alg == ${n.nlm}) {
+    if (uPassIndex == 0) {${X}    }
+  } else if (uPassIndex < int(scales)) {${Q}  }
 }
-`, J = [
+`, Z = [
   l.detail,
   l.scales,
   l.shadow,
@@ -186,105 +186,105 @@ float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
   l.bilateralDetail,
   l.strength,
   l.quality
-], N = {
+], q = {
   wavelet: [l.lumAmt, l.detail, l.colAmt, l.scales, l.shadow, l.highlight],
   bilateral: [l.lumAmt, l.colAmt, l.radius, l.bilateralDetail],
   nlm: [l.lumAmt, l.colAmt, l.strength, l.quality]
 };
 function _(e) {
-  return typeof e == "string" && Object.prototype.hasOwnProperty.call(N, e) ? e : "off";
-}
-function Z(e) {
-  return Object.keys(n).find((s) => n[s] === e) ?? null;
+  return typeof e == "string" && Object.prototype.hasOwnProperty.call(q, e) ? e : "off";
 }
 function ee(e) {
-  const a = _(e);
-  return a === "off" ? [] : N[a];
+  return Object.keys(n).find((s) => n[s] === e) ?? null;
 }
-function te() {
+function te(e) {
+  const a = _(e);
+  return a === "off" ? [] : q[a];
+}
+function ae() {
   return { id: m, name: "Advanced Denoise", phase: "scene-linear", glsl: "", uniforms: [] };
 }
-function ae(e) {
+function le(e) {
   const a = _(e);
   if (a === "off") return null;
-  const s = [G(a), ...J.map(C)];
+  const s = [W(a), ...Z.map(N)];
   return {
     id: m,
     name: "Advanced Denoise",
     phase: "noise-reduction",
     priority: 40,
-    glsl: F,
+    glsl: j,
     // Each uniform here is one more in the main develop program, which a busy
     // profile fills; over its limit core refuses the stage and exports lose
     // the denoise. The pass settings ride presets and Copy Settings as data
     // keys instead.
-    uniforms: W,
+    uniforms: F,
     dataKeys: s.map((c) => c.key),
     passes: [
       {
-        glsl: X,
-        helpers: j,
+        glsl: J,
+        helpers: V,
         iterations: 5,
         uniforms: s
       }
     ]
   };
 }
-const le = [
+const oe = [
   { value: "wavelet", label: f.wavelet, title: "Wavelet (à trous): removes noise at five scales and keeps the detail that stands above it" },
   { value: "bilateral", label: f.bilateral, title: "Bilateral: fast edge-aware smoothing, good for heavy colour noise" },
   { value: "nlm", label: f.nlm, title: "Non-local means: patch matching for the finest grain; the slowest" }
-], y = "Noise Reduction", w = `${m}.${P}`;
-function O(e, a, s) {
+], w = "Noise Reduction", b = `${m}.${C}`;
+function R(e, a, s) {
   const c = (String(a).split(".")[1] ?? "").length;
   return Number((Math.round((e - s) / a) * a + s).toFixed(c));
 }
-function oe() {
-  const e = r().react, a = r().stores.useDevelopStore, { Slider: s } = r().components, { Section: c, Stack: q, SegmentedControl: k } = r().ui, [$, I] = e.useState(() => _(r().settings.get("method", "off")));
+function se() {
+  const e = r().react, a = r().stores.useDevelopStore, { Slider: s } = r().components, { Section: c, Stack: k, SegmentedControl: I } = r().ui, u = r().i18n.useT(), [D, M] = e.useState(() => _(r().settings.get("method", "off")));
   e.useEffect(() => r().settings.onChange((t, i) => {
-    t === "method" && I(_(i));
+    t === "method" && M(_(i));
   }), []);
-  const D = a((t) => t.paramBag), v = a((t) => t.setDynParam), L = a((t) => t.commitEdit), M = a((t) => t.setSharpenViz);
-  if ($ === "off") return null;
-  const g = Z(D[w]), d = g ?? $, B = ee(d), H = (t) => {
-    const i = `${m}.${t.key}`, E = D[i], A = typeof E == "number" ? E : t.default, T = t.viz;
-    return u(s, {
+  const L = a((t) => t.paramBag), g = a((t) => t.setDynParam), E = a((t) => t.commitEdit), B = a((t) => t.setSharpenViz);
+  if (D === "off") return null;
+  const x = ee(L[b]), d = x ?? D, H = te(d), K = (t) => {
+    const i = `${m}.${t.key}`, A = L[i], T = typeof A == "number" ? A : t.default, O = t.viz;
+    return h(s, {
       key: t.key,
-      label: t.label,
-      value: O(A, t.step, t.min),
+      label: u(t.label),
+      value: R(T, t.step, t.min),
       min: t.min,
       max: t.max,
       step: t.step,
       defaultValue: t.default,
-      onChange: (x) => {
-        g || v(w, n[d]), v(i, x);
+      onChange: (y) => {
+        x || g(b, n[d]), g(i, y);
       },
-      onCommit: () => L(`${y} ${t.label}`, { detail: `${f[d]} · ${t.label} ${O(A, t.step, t.min)}` }),
-      onModifierPreview: T ? (x) => M(x ? T : 0) : void 0
+      onCommit: () => E(`${w} ${t.label}`, { detail: `${f[d]} · ${t.label} ${R(T, t.step, t.min)}` }),
+      onModifierPreview: O ? (y) => B(y ? O : 0) : void 0
     });
-  }, K = u(k, {
+  }, U = h(I, {
     key: "method",
     size: "sm",
     value: d,
-    options: le,
+    options: oe.map((t) => ({ value: t.value, label: u(t.label), title: u(t.title) })),
     onChange: (t) => {
       const i = _(t);
-      i === "off" || i === d && g || (v(w, n[i]), L(`${y} Method`));
+      i === "off" || i === d && x || (g(b, n[i]), E(`${w} Method`));
     }
   });
-  return u(c, { title: y }, u(q, { gap: 2 }, K, ...B.map(H)));
+  return h(c, { title: u(w) }, h(k, { gap: 2 }, U, ...H.map(K)));
 }
-const b = "method", R = `${m}.controls`;
-function z(e, a) {
-  const s = ae(a);
-  e.registerProcessingStage(s ?? te()), s ? e.registerSlot({ id: R, slot: "develop-detail", component: oe }) : e.unregisterSlot(R);
+const S = "method", z = `${m}.controls`;
+function P(e, a) {
+  const s = le(a);
+  e.registerProcessingStage(s ?? ae()), s ? e.registerSlot({ id: z, slot: "develop-detail", component: se }) : e.unregisterSlot(z);
 }
-function se(e) {
-  U(e), e.registerSettings({
+function ne(e) {
+  G(e), e.registerSettings({
     title: "Advanced Denoise",
     fields: [
       {
-        key: b,
+        key: S,
         label: "Denoise method",
         hint: "The method a photo starts with when you first denoise it. Each photo keeps its own method, which you can change under Detail ▸ Noise Reduction. 'Off' uses the built-in noise reduction for every photo instead.",
         type: "select",
@@ -297,14 +297,14 @@ function se(e) {
         ]
       }
     ]
-  }), z(e, _(e.settings.get(b, "off"))), e.settings.onChange((a, s) => {
-    a === b && z(e, _(s));
+  }), P(e, _(e.settings.get(S, "off"))), e.settings.onChange((a, s) => {
+    a === S && P(e, _(s));
   });
 }
-function ne() {
+function ie() {
 }
 export {
-  se as activate,
-  ne as deactivate
+  ne as activate,
+  ie as deactivate
 };
 //# sourceMappingURL=index.js.map

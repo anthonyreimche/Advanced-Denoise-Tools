@@ -35,6 +35,7 @@ export function DenoiseControls() {
   const useDevelopStore = api().stores.useDevelopStore;
   const { Slider } = api().components;
   const { Section, Stack, SegmentedControl } = api().ui;
+  const t = api().i18n.useT();
 
   const [preferred, setPreferred] = react.useState<Method>(() => normalizeMethod(api().settings.get<unknown>("method", "off")));
   react.useEffect(() => {
@@ -63,7 +64,7 @@ export function DenoiseControls() {
     const viz = knob.viz;
     return h(Slider, {
       key: knob.key,
-      label: knob.label,
+      label: t(knob.label),
       value: snapTo(value, knob.step, knob.min),
       min: knob.min,
       max: knob.max,
@@ -84,7 +85,7 @@ export function DenoiseControls() {
     key: "method",
     size: "sm",
     value: method,
-    options: METHOD_OPTIONS,
+    options: METHOD_OPTIONS.map((o) => ({ value: o.value, label: t(o.label), title: t(o.title) })),
     onChange: (v: string) => {
       const next = normalizeMethod(v);
       if (next === "off" || (next === method && stored)) return;
@@ -93,5 +94,5 @@ export function DenoiseControls() {
     },
   });
 
-  return h(Section, { title: TITLE }, h(Stack, { gap: 2 }, picker, ...knobs.map(row)));
+  return h(Section, { title: t(TITLE) }, h(Stack, { gap: 2 }, picker, ...knobs.map(row)));
 }

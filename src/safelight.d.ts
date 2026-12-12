@@ -2440,6 +2440,17 @@ export interface SafelightAPI {
         /** React hook: whether window `id` is open, re-rendering when that changes. */
         useOpen(id: string): boolean;
     };
+    /** This extension's translations: locales/<code>.json, keyed by the English
+     *  text, read before activate. A key no file has shows as English, its
+     *  placeholders filled. Registered text (titles, settings) is translated by
+     *  Safelight under the same English keys. Needs Safelight 3.2.11. */
+    i18n: {
+        t(key: string, values?: Readonly<Record<string, string | number>>): string;
+        useT(): (key: string, values?: Readonly<Record<string, string | number>>) => string;
+        language(): string;
+        useLanguage(): string;
+        onChange(listener: (language: string) => void): () => void;
+    };
     /** Persisted per-extension key/value settings. */
     settings: {
         get<T>(key: string, fallback: T): T;
@@ -7684,6 +7695,8 @@ export interface HistorySection {
 // src/extensions/api/components.ts
 
 export interface PanelProps {
+    /** Where whether it is open is kept; the title when left out (Safelight 3.2.11). */
+    id?: string;
     title: string;
     defaultOpen?: boolean;
     children: ReactNode;

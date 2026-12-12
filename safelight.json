@@ -1,12 +1,15 @@
 {
   "id": "advanced-denoise",
   "name": "Advanced Denoise",
-  "version": "1.2.2",
-  "minAppVersion": "3.2.10",
+  "version": "1.3.0",
+  "minAppVersion": "3.2.11",
   "description": "GPU noise reduction with three methods: Wavelet (à trous), Bilateral and Non-local means. Turn it on in Preferences; each photo keeps its own method, set in Develop ▸ Detail.",
   "author": "Anthony Reimche",
   "main": "dist/index.js",
   "categories": ["Develop", "Detail"],
   "keywords": ["safelight-extension", "denoise", "noise-reduction", "wavelet", "nlm"],
-  "license": "MIT"
+  "license": "MIT",
+  "languages": {
+    "available": ["fr", "de", "zh-Hans", "zh-Hant"]
+  }
 }
