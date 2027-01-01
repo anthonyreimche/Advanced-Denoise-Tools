@@ -7,6 +7,8 @@
 import { h, api } from "./runtime";
 import type { DevelopState } from "./safelight";
 import { ALGO_CODE, ALGO_KEY, METHOD_LABELS, STAGE_ID, controlsFor, methodFromCode, normalizeMethod, type Method, type Knob } from "./methods";
+import { updateNoiseReduction } from "./photo-read";
+import { FROM_SOURCE_KEY, denoises } from "./source-read";
 
 type ActiveMethod = Exclude<Method, "off">;
 
@@ -34,7 +36,7 @@ export function DenoiseControls() {
   const react = api().react;
   const useDevelopStore = api().stores.useDevelopStore;
   const { Slider } = api().components;
-  const { Section, Stack, SegmentedControl } = api().ui;
+  const { Button, Section, Stack, SegmentedControl } = api().ui;
   const t = api().i18n.useT();
 
   const [preferred, setPreferred] = react.useState<Method>(() => normalizeMethod(api().settings.get<unknown>("method", "off")));
@@ -94,5 +96,23 @@ export function DenoiseControls() {
     },
   });
 
-  return h(Section, { title: t(TITLE) }, h(Stack, { gap: 2 }, picker, ...knobs.map(row)));
+  const update =
+    paramBag[FROM_SOURCE_KEY] === 1 && denoises(paramBag)
+      ? h(
+          Button,
+          {
+            key: "update",
+            variant: "ghost",
+            size: "sm",
+            full: true,
+            onClick: () => void updateNoiseReduction(),
+            title: t(
+              "This photo's noise reduction is worked out from the photo before tools such as Lens Correction, Flat Field & Dark Frame or RAW Denoise, as before version 1.4.0, so it undoes part of what they did. Update it to keep all of their work. Its look can change. Undo puts it back.",
+            ),
+          },
+          t("Update noise reduction"),
+        )
+      : null;
+
+  return h(Section, { title: t(TITLE) }, h(Stack, { gap: 2 }, picker, ...knobs.map(row), update));
 }

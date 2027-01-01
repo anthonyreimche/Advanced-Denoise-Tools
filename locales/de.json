@@ -20,5 +20,7 @@
   "Highlights": "Lichter",
   "Radius": "Radius",
   "Strength": "Intensität",
-  "Quality": "Qualität"
+  "Quality": "Qualität",
+  "Update noise reduction": "Rauschreduzierung aktualisieren",
+  "This photo's noise reduction is worked out from the photo before tools such as Lens Correction, Flat Field & Dark Frame or RAW Denoise, as before version 1.4.0, so it undoes part of what they did. Update it to keep all of their work. Its look can change. Undo puts it back.": "Die Rauschreduzierung dieses Fotos wird wie vor Version 1.4.0 aus dem Foto vor Werkzeugen wie Objektivkorrektur, Weißbild & Dunkelbild oder RAW-Entrauschung berechnet und macht deren Arbeit daher teilweise rückgängig. Aktualisieren Sie sie, damit alles davon erhalten bleibt. Das Aussehen kann sich ändern. Rückgängig stellt das alte wieder her."
 }

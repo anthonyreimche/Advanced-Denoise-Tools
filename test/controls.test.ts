@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DenoiseControls } from "../src/controls.ts";
 import { ALGO_CODE, ALGO_KEY, STAGE_ID } from "../src/methods.ts";
+import { FROM_SOURCE_KEY } from "../src/source-read.ts";
 import { initRuntime } from "../src/runtime.ts";
 import type { SafelightAPI } from "../src/safelight.d.ts";
 import { fakeI18n } from "./support/i18n.ts";
@@ -24,6 +25,7 @@ const Section = () => null;
 const Stack = () => null;
 const Slider = () => null;
 const SegmentedControl = () => null;
+const Button = () => null;
 const ALGO = `${STAGE_ID}.${ALGO_KEY}`;
 
 function mount(method: string, bag: Record<string, unknown> = { [`${STAGE_ID}.strength`]: 0.4 }) {
@@ -47,7 +49,7 @@ function mount(method: string, bag: Record<string, unknown> = { [`${STAGE_ID}.st
     settings: { get: () => method, onChange: () => () => undefined },
     i18n: fakeI18n().i18n,
     components: { Slider },
-    ui: { Section, Stack, SegmentedControl },
+    ui: { Button, Section, Stack, SegmentedControl },
     stores: { useDevelopStore: <T,>(select: (s: typeof state) => T) => select(state) },
   } as unknown as SafelightAPI;
   initRuntime(host);
@@ -154,5 +156,17 @@ describe("DenoiseControls", () => {
     const picker = tree.find((n) => n.type === SegmentedControl);
     (picker?.props.onChange as (v: string) => void)("nlm");
     assert.deepEqual(calls, []);
+  });
+
+  // Only an edit that had another tool ahead of the noise reduction before
+  // 1.4.0 holds the value (source-read.ts), and only while it denoises does
+  // the update change anything.
+  it("offers the update on a photo that keeps the older reading, and on no other", () => {
+    const offered = (bag: Record<string, unknown>) => mount("wavelet", bag).tree.some((n) => n.type === Button);
+    const LUMINANCE = `${STAGE_ID}.lumAmt`;
+    assert.equal(offered({ [LUMINANCE]: 50, [FROM_SOURCE_KEY]: 1 }), true);
+    assert.equal(offered({ [LUMINANCE]: 50, [FROM_SOURCE_KEY]: 0 }), false);
+    assert.equal(offered({ [LUMINANCE]: 50 }), false);
+    assert.equal(offered({ [LUMINANCE]: 0, [FROM_SOURCE_KEY]: 1 }), false);
   });
 });

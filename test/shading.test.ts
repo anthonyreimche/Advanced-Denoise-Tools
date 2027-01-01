@@ -56,12 +56,14 @@ interface WaveletSettings {
   scales?: number;
   shadow?: number;
   highlight?: number;
+  /** What the tools ahead multiplied the noise by. */
+  lift?: number;
 }
 
 // The wavelet passes on the CPU, as ATROUS_GLSL runs them.
-function wavelet(img: Image, { detail = KNOBS.detail.default, scales = 5, shadow = 0, highlight = 0 }: WaveletSettings = {}): Image {
+function wavelet(img: Image, { detail = KNOBS.detail.default, scales = 5, shadow = 0, highlight = 0, lift = 1 }: WaveletSettings = {}): Image {
   const zone = compile(EXPR.zone, ["_lz", "shadow", "highlight"]);
-  const threshold = compile(EXPR.atrousThreshold, ["detail", "_pass", "_zone"]);
+  const threshold = compile(EXPR.atrousThreshold, ["detail", "_pass", "_zone", "_lift"]);
   const deviation = compile(EXPR.atrousDeviation, ["_ls", "_r0"]);
   const spread = compile(EXPR.atrousSpread, ["_m1", "_m2", "_a"]);
   const standOut = compile(EXPR.atrousStandOut, ["_e", "_T"]);
@@ -69,7 +71,7 @@ function wavelet(img: Image, { detail = KNOBS.detail.default, scales = 5, shadow
   const shrunk = compile(EXPR.atrousLuma, ["_lS", "_lD", "_kL"]);
   const lumaDiff = compile(EXPR.edgeLumaDiff, ["_ls", "_lc"]);
   const chromaDiff = compile(EXPR.chromaDiff, ["_s", "_rc", "_dl"]);
-  const colourWeight = compile(EXPR.atrousColourWeight, ["_dl", "_dc2"]);
+  const colourWeight = compile(EXPR.atrousColourWeight, ["_dl", "_dc2", "_lift"]);
   const recombine = compile(EXPR.atrousRecombine, ["_E", "_lE", "_L"]);
   let prev = img;
   for (let _pass = 0; _pass < scales; _pass++) {
@@ -95,7 +97,7 @@ function wavelet(img: Image, { detail = KNOBS.detail.default, scales = 5, shadow
             m2 += b * u * u;
             const _dl = lumaDiff(luma(s), _lc);
             const _dc2 = s.reduce((sum, v, i) => sum + chromaDiff(v, rc[i], _dl) ** 2, 0);
-            const ww = b * colourWeight(_dl, _dc2);
+            const ww = b * colourWeight(_dl, _dc2, lift);
             for (let i = 0; i < 3; i++) {
               S[i] += s[i] * b;
               E[i] += s[i] * ww;
@@ -107,7 +109,7 @@ function wavelet(img: Image, { detail = KNOBS.detail.default, scales = 5, shadow
         const _lS = positiveLuma(S);
         const _lD = positiveLuma(ctr);
         const _lE = positiveLuma(E);
-        const _T = threshold(detail, _pass, zone(_lS, shadow, highlight));
+        const _T = threshold(detail, _pass, zone(_lS, shadow, highlight), lift);
         const _e = spread(m1, m2, Math.sqrt(_lS) - _r0);
         const _L = shrunk(_lS, _lD, keep(standOut(_e, _T)));
         px.push(E.map((e) => recombine(e, _lE, _L)) as RGB);
@@ -197,7 +199,7 @@ describe("Wavelet", () => {
   });
 
   it("is what the wavelet pass runs", () => {
-    const pass = stageFor("wavelet")?.passes?.[0];
+    const pass = stageFor("wavelet")?.passes?.[1];
     const glsl = `${pass?.helpers ?? ""}${pass?.glsl ?? ""}`;
     for (const expr of [
       EXPR.zone,
@@ -239,8 +241,8 @@ describe("Shadows and Highlights", () => {
 });
 
 // The non-local means pass on the CPU, as NLM_GLSL runs it.
-function nlm(img: Image, strength: number, quality: number): Image {
-  const _h2 = evaluate(EXPR.nlmH2, { strength });
+function nlm(img: Image, strength: number, quality: number, _lift = 1): Image {
+  const _h2 = evaluate(EXPR.nlmH2, { strength, _lift });
   const ring = compile(EXPR.nlmRing, ["_r", "quality"]);
   const diff = compile(EXPR.nlmDiff, ["_pa", "_pb"]);
   const weight = compile(EXPR.nlmWeight, ["_pd", "_h2", "_ring"]);
@@ -291,7 +293,7 @@ describe("Non-local means Strength", () => {
   });
 
   it("is what the non-local means pass runs", () => {
-    const glsl = stageFor("nlm")?.passes?.[0].glsl ?? "";
+    const glsl = stageFor("nlm")?.passes?.[1].glsl ?? "";
     for (const expr of [EXPR.nlmH2, EXPR.nlmRing, EXPR.nlmDiff, EXPR.nlmWeight]) {
       assert.ok(glsl.includes(expr), expr);
     }
@@ -300,7 +302,7 @@ describe("Non-local means Strength", () => {
 
 describe("Non-local means Quality", () => {
   it("compares patches of the same size at every Quality", () => {
-    const glsl = stageFor("nlm")?.passes?.[0].glsl ?? "";
+    const glsl = stageFor("nlm")?.passes?.[1].glsl ?? "";
     assert.ok(glsl.includes("readPrev(vUv + _p * uTexel)"), "centre patch");
     assert.ok(glsl.includes("readPrev(vUv + (_off + _p) * uTexel)"), "candidate patch, one pixel per tap like the centre's");
   });
@@ -336,9 +338,9 @@ describe("Non-local means Quality", () => {
 const TENT = [0.25, 0.5, 0.25];
 
 // The bilateral pass on the CPU, as BILATERAL_GLSL runs it.
-function bilateral(img: Image, radius: number, bilateralDetail: number): Image {
+function bilateral(img: Image, radius: number, bilateralDetail: number, _lift = 1): Image {
   const reach = evaluate(EXPR.bilateralReach, { radius });
-  const _edge = evaluate(EXPR.bilateralEdge, { bilateralDetail });
+  const _edge = evaluate(EXPR.bilateralEdge, { bilateralDetail, _lift });
   const spatial = compile(EXPR.bilateralSpatial, ["_d2", "radius"]);
   const lumaDiff = compile(EXPR.edgeLumaDiff, ["_ls", "_lc"]);
   const range = compile(EXPR.bilateralRange, ["_dl", "_edge"]);
@@ -364,7 +366,7 @@ function bilateral(img: Image, radius: number, bilateralDetail: number): Image {
 }
 
 describe("Bilateral", () => {
-  const glsl = () => stageFor("bilateral")?.passes?.[0].glsl ?? "";
+  const glsl = () => stageFor("bilateral")?.passes?.[1].glsl ?? "";
 
   it("keeps a small dark eye dark at the default settings", () => {
     for (const radius of [2, 3]) {
@@ -418,7 +420,7 @@ describe("Bilateral", () => {
       assert.ok(glsl().includes(expr), expr);
     }
     assert.ok(glsl().includes("_lc += adnTent(gx) * adnTent(gy) * luma(readPrev(vUv + vec2(float(gx), float(gy)) * uTexel));"));
-    assert.ok(stageFor("bilateral")?.passes?.[0].helpers?.includes("float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }"));
+    assert.ok(stageFor("bilateral")?.passes?.[1].helpers?.includes("float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }"));
   });
 });
 
@@ -462,5 +464,44 @@ describe("Blend", () => {
     const glsl = stageFor("wavelet")?.glsl ?? "";
     assert.ok(glsl.includes(`float _k = ${EXPR.lumaRatio};`));
     assert.ok(glsl.includes(`lin = ${EXPR.recombine};`));
+  });
+});
+
+// A vignetting correction or a flat field multiplies a dark corner's light and
+// its noise alike, and square roots no longer even that out: light lifted four
+// times holds twice the noise of light that came that bright.
+describe("Light lifted ahead of the noise reduction", () => {
+  const GAIN = 4;
+  const TONE = 0.2;
+  const lifted = (): Image => {
+    const { noisy } = capture(32, () => TONE / GAIN, 0.0016);
+    return { size: noisy.size, px: noisy.px.map((p) => p.map((v) => v * GAIN) as RGB) };
+  };
+  const clean = capture(32, () => TONE, 0, 0).clean;
+  const METHODS: [string, (img: Image, lift: number) => Image][] = [
+    ["Wavelet", (img, lift) => wavelet(img, { lift })],
+    ["Bilateral", (img, lift) => bilateral(img, KNOBS.radius.default, KNOBS.bilateralDetail.default, lift)],
+    ["Non-local means", (img, lift) => nlm(img, KNOBS.strength.default, 0, lift)],
+  ];
+  const share = (run: (img: Image) => Image, img: Image) => residual(run(img), clean) / residual(img, clean);
+
+  for (const [name, run] of METHODS) {
+    it(`loses as large a share of its noise as the same noise does unlifted, with ${name}`, () => {
+      const plain = share((img) => run(img, 1), capture(32, () => TONE, 0.0016).noisy);
+      const measured = share((img) => run(img, Math.sqrt(GAIN)), lifted());
+      const ignored = share((img) => run(img, 1), lifted());
+      const text = `${plain.toFixed(3)} left unlifted, ${measured.toFixed(3)} lifted, ${ignored.toFixed(3)} lifted and not allowed for`;
+      assert.ok(Math.abs(measured / plain - 1) < 0.15, text);
+      assert.ok(ignored > measured * 1.15, text);
+    });
+  }
+
+  it("is measured against the source, and never asks for less than before", () => {
+    const lift = (_now: number, _was: number) => evaluate(EXPR.lift, { _now, _was });
+    assert.equal(lift(0.2, 0.2), 1);
+    assert.ok(Math.abs(lift(0.2, 0.05) - 2) < 1e-3);
+    assert.equal(lift(0.05, 0.2), 1);
+    assert.ok(lift(1, 0) <= 4);
+    assert.ok(stageFor("wavelet")?.passes?.[1].helpers?.includes(EXPR.lift));
   });
 });

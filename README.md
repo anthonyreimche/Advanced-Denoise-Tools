@@ -24,6 +24,24 @@ Choosing **Off** hands every photo back to the built-in noise reduction, so
 photos denoised with this extension show without it until you pick a method
 again. Their settings stay in their edits.
 
+## With Lens Correction and other tools
+
+From 1.4.0 the noise reduction works on the photo as the tools ahead of it leave
+it: Lens Correction's vignetting and chromatic aberration, Flat Field & Dark
+Frame, RAW Denoise, Wavelet Noise Reduction, Moiré Reduction, Capture Sharpening
+and the like. Earlier versions worked on the photo as it was before them, so
+raising **Luminance** or **Colour** took their work back out: with the vignetting
+corrected, the corners went dark again.
+
+Brightening a dark corner brightens its noise with it. The noise reduction
+measures by how much, and takes as large a share of it out there as in the
+centre.
+
+A photo you denoised before 1.4.0 together with one of those tools keeps its look
+until you click **Update noise reduction** under the sliders; Undo puts it back.
+So do **Update processing** and **Reset all edits**. Every other photo looks as it
+did.
+
 ## Methods
 
 - **Wavelet (à trous)**: splits the photo into five scales (1, 2, 4, 8 and
@@ -116,6 +134,7 @@ it was the one left out until Safelight restarted.
 ```sh
 npm install
 npm test
+npm run test:gpu   # on Safelight's renderer, in a checkout named by SAFELIGHT_CORE
 npm run build      # → dist/index.js
 ```
 

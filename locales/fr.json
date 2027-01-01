@@ -20,5 +20,7 @@
   "Highlights": "Hautes lumières",
   "Radius": "Rayon",
   "Strength": "Intensité",
-  "Quality": "Qualité"
+  "Quality": "Qualité",
+  "Update noise reduction": "Mettre à jour la réduction du bruit",
+  "This photo's noise reduction is worked out from the photo before tools such as Lens Correction, Flat Field & Dark Frame or RAW Denoise, as before version 1.4.0, so it undoes part of what they did. Update it to keep all of their work. Its look can change. Undo puts it back.": "La réduction du bruit de cette photo est calculée à partir de la photo avant des outils comme Correction de l'objectif, Champ uniforme et trame noire ou Débruitage RAW, comme avant la version 1.4.0, et annule donc une partie de leur travail. Mettez-la à jour pour garder tout ce qu'ils ont fait. Son rendu peut changer. Annuler rétablit l'ancien."
 }

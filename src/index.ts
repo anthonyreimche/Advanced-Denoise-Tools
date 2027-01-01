@@ -13,9 +13,17 @@ import type { SafelightAPI } from "./safelight";
 import { initRuntime } from "./runtime";
 import { STAGE_ID, idleStage, normalizeMethod, stageFor } from "./methods";
 import { DenoiseControls } from "./controls";
+import { markSince, storedRead, watchRead } from "./photo-read";
 
 const METHOD_KEY = "method";
 const SLOT_ID = `${STAGE_ID}.controls`;
+
+let stopWatching: (() => void) | null = null;
+
+function stopWatch(): void {
+  stopWatching?.();
+  stopWatching = null;
+}
 
 // "off" swaps the stage for idleStage rather than unregistering it, so the
 // stage keeps its place in core's order, and removes the develop-detail slot:
@@ -23,13 +31,19 @@ const SLOT_ID = `${STAGE_ID}.controls`;
 // slot is gone, not when it renders null.
 function applyMethod(api: SafelightAPI, method: unknown): void {
   const stage = stageFor(method);
-  api.registerProcessingStage(stage ?? idleStage());
-  if (stage) api.registerSlot({ id: SLOT_ID, slot: "develop-detail", component: DenoiseControls });
-  else api.unregisterSlot(SLOT_ID);
+  api.registerProcessingStage(stage ? { ...stage, computeUniforms: storedRead } : idleStage());
+  if (stage) {
+    api.registerSlot({ id: SLOT_ID, slot: "develop-detail", component: DenoiseControls });
+    stopWatching ??= watchRead();
+  } else {
+    api.unregisterSlot(SLOT_ID);
+    stopWatch();
+  }
 }
 
 export function activate(api: SafelightAPI): void {
   initRuntime(api);
+  markSince();
 
   api.registerSettings({
     title: "Advanced Denoise",
@@ -59,4 +73,5 @@ export function activate(api: SafelightAPI): void {
 export function deactivate(): void {
   // The host sweeps the registry (stage + slot + settings) on disable/uninstall
   // and recompiles the develop shader without this stage.
+  stopWatch();
 }

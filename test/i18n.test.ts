@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import { DenoiseControls } from "../src/controls.ts";
 import { activate } from "../src/index.ts";
 import { ALGO_CODE, ALGO_KEY, STAGE_ID } from "../src/methods.ts";
+import { FROM_SOURCE_KEY } from "../src/source-read.ts";
 import { initRuntime } from "../src/runtime.ts";
 import type { SafelightAPI, SettingsContribution } from "../src/safelight.d.ts";
 import { fakeI18n } from "./support/i18n.ts";
@@ -39,12 +40,13 @@ const Section = () => null;
 const Stack = () => null;
 const Slider = () => null;
 const SegmentedControl = () => null;
+const Button = () => null;
 const METHODS = ["wavelet", "bilateral", "nlm"] as const;
 
 function mount(method: (typeof METHODS)[number], fake: ReturnType<typeof fakeI18n>) {
   const commits: string[] = [];
   const state = {
-    paramBag: { [`${STAGE_ID}.${ALGO_KEY}`]: ALGO_CODE[method] },
+    paramBag: { [`${STAGE_ID}.${ALGO_KEY}`]: ALGO_CODE[method], [`${STAGE_ID}.lumAmt`]: 50, [FROM_SOURCE_KEY]: 1 },
     setDynParam: () => undefined,
     commitEdit: (label: string) => void commits.push(label),
     setSharpenViz: () => undefined,
@@ -58,7 +60,7 @@ function mount(method: (typeof METHODS)[number], fake: ReturnType<typeof fakeI18
     settings: { get: () => method, onChange: () => () => undefined },
     i18n: fake.i18n,
     components: { Slider },
-    ui: { Section, Stack, SegmentedControl },
+    ui: { Button, Section, Stack, SegmentedControl },
     stores: { useDevelopStore: <T,>(select: (s: typeof state) => T) => select(state) },
   } as unknown as SafelightAPI;
   initRuntime(host);
@@ -69,7 +71,13 @@ function registeredSettings(): SettingsContribution[] {
   const sections: SettingsContribution[] = [];
   const host = {
     react: {},
-    settings: { get: () => "wavelet", onChange: () => () => undefined },
+    settings: { get: () => "wavelet", set: () => undefined, onChange: () => () => undefined },
+    stores: {
+      useDevelopStore: {
+        getState: () => ({ photoId: null, paramBag: {}, history: [], historyIndex: -1 }),
+        subscribe: () => () => undefined,
+      },
+    },
     i18n: fakeI18n().i18n,
     registerSettings: (c: SettingsContribution) => void sections.push(c),
     registerProcessingStage: () => undefined,

@@ -8,6 +8,11 @@
 // develop pipeline's scene-linear `lin` with independent luminance/colour
 // strength.
 //
+// The pre-pass denoises the photo as the tools ahead of it in the decode phase
+// leave it (a lens's vignetting correction, a flat field, another denoiser).
+// Made from the plain source, as it was before 1.4.0, its result put back what
+// they had changed. source-read.ts says which photos still get that one.
+//
 // NOTE on naming: uniform keys are string-replaced into the GLSL by the host's
 // namespacer, so a key must never be a substring of a GLSL builtin — in
 // particular not `luma` (that would clobber the luma() helper). Hence lumAmt/colAmt.
@@ -30,6 +35,11 @@ type ActiveMethod = Exclude<Method, "off">;
 /** The per-photo method uniform, `{STAGE_ID}.algo` in the param bag. */
 export const ALGO_KEY = "algo";
 export const ALGO_CODE: Record<ActiveMethod, number> = { wavelet: 1, bilateral: 2, nlm: 3 };
+/** The computed uniform that is 1 on a photo whose noise reduction is still made
+ *  from the plain source (source-read.ts), else 0. Computed, so a paste, a
+ *  preset or Copy Settings never carries it to another photo. */
+export const FROM_SOURCE = "fromSource";
+
 /** The names the panel's method buttons and History give each method. */
 export const METHOD_LABELS: Record<ActiveMethod, string> = { wavelet: "Wavelet", bilateral: "Bilateral", nlm: "NLM" };
 
@@ -69,6 +79,8 @@ const uni = (knob: Knob): UniformDeclaration => ({
   label: knob.label,
 });
 
+const fromSource: UniformDeclaration = { key: FROM_SOURCE, glslType: "int", default: 0, computed: true };
+
 const algoUniform = (method: ActiveMethod): UniformDeclaration => ({
   key: ALGO_KEY,
   glslType: "float",
@@ -86,6 +98,14 @@ const algoUniform = (method: ActiveMethod): UniformDeclaration => ({
  *  Tones are compared as square roots of the linear values. That evens out
  *  photon noise, which grows with brightness, so one Detail or Strength setting
  *  means the same in the shadows as in the sky.
+ *
+ *  A tool ahead that brightens a part, as a vignetting correction does the
+ *  corners, multiplies light and noise alike, which leaves that noise stronger
+ *  than light of its new brightness has: by the square root of the gain. Every
+ *  measure of what counts as noise is multiplied by that (`_lift`), so the
+ *  corners come out as clean as the centre. It is never below 1: a part made
+ *  darker may have had a dark frame taken off it, which takes light away and
+ *  leaves the noise.
  *
  *  The wavelet splits each scale's brightness detail off a plain B3 smoothing
  *  and keeps it by how far the detail around the pixel stands above that
@@ -118,21 +138,22 @@ const algoUniform = (method: ActiveMethod): UniformDeclaration => ({
  *  colour is mostly noise, and lifting it as it was paints a fringe. */
 export const EXPR = {
   zone: "clamp(1.0 + (shadow / 100.0) * (1.0 - smoothstep(0.0, 0.35, _lz)) + (highlight / 100.0) * smoothstep(0.15, 0.6, _lz), 0.0, 2.0)",
-  atrousThreshold: "0.1 * pow(0.06, detail / 100.0) * (_pass < 0.5 ? 0.89 : 0.2 * pow(0.47, _pass - 1.0)) * _zone",
+  lift: "sqrt(clamp((max(_now, 0.0) + 1e-5) / (max(_was, 0.0) + 1e-5), 1.0, 16.0))",
+  atrousThreshold: "_lift * 0.1 * pow(0.06, detail / 100.0) * (_pass < 0.5 ? 0.89 : 0.2 * pow(0.47, _pass - 1.0)) * _zone",
   atrousDeviation: "sqrt(max(_ls, 1e-5)) - _r0",
   atrousSpread: "max(_m2 - _a * (2.0 * _m1 - _a), 0.0)",
   atrousStandOut: "sqrt(1.4 * _e) / max(_T, 1e-6)",
   shrinkKeep: "_x * _x / (_x * _x + 1.0)",
   atrousLuma: "_lS + (_lD - _lS) * _kL",
   chromaDiff: "sqrt(max(_s, 0.0)) - _rc - _dl",
-  atrousColourWeight: "exp(-(_dl * _dl) / (2.0 * 0.06 * 0.06) - _dc2 / (2.0 * 0.08 * 0.08))",
+  atrousColourWeight: "exp((-(_dl * _dl) / (2.0 * 0.06 * 0.06) - _dc2 / (2.0 * 0.08 * 0.08)) / (_lift * _lift))",
   atrousRecombine: "_E / _lE * _L",
   edgeLumaDiff: "sqrt(max(_ls, 0.0)) - sqrt(max(_lc, 0.0))",
   bilateralReach: "floor(2.0 * radius + 0.001)",
   bilateralSpatial: "exp(-_d2 / (8.0 * radius * radius))",
-  bilateralEdge: "mix(0.05, 0.011, bilateralDetail / 100.0)",
+  bilateralEdge: "_lift * mix(0.05, 0.011, bilateralDetail / 100.0)",
   bilateralRange: "exp(-(_dl * _dl) / (2.0 * _edge * _edge + 1e-6))",
-  nlmH2: "0.00025 * pow(300.0, strength / 100.0)",
+  nlmH2: "_lift * _lift * 0.00025 * pow(300.0, strength / 100.0)",
   nlmRing: "_r > 2.5 ? 0.4 * quality / 100.0 : 1.0",
   nlmDiff: "sqrt(max(_pa, 0.0)) - sqrt(max(_pb, 0.0))",
   nlmWeight: "_ring / (1.0 + (_pd / (_h2 + 1e-6)) * (_pd / (_h2 + 1e-6)))",
@@ -168,6 +189,25 @@ const PASS_HELPERS = `
 float b3w(int d) { d = d < 0 ? -d : d; return d == 0 ? 0.375 : (d == 1 ? 0.25 : 0.0625); }
 float adnKeep(float _x) { return ${EXPR.shrinkKeep}; }
 float adnTent(int d) { return d == 0 ? 0.5 : 0.25; }
+#if SL_PROCESS_VERSION >= 2
+// How much the tools ahead multiplied the noise around a pixel. Judged on the
+// light itself, short of the RAW tone curve, and over a patch, so that another
+// denoiser's work on single pixels isn't taken for a gain.
+float adnLift(vec2 uv) {
+  vec3 _n = vec3(0.0);
+  vec3 _s = vec3(0.0);
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      vec2 _at = uv + vec2(float(dx), float(dy)) * 2.0 * uTexel;
+      _n += readPrev(_at) / 9.0;
+      _s += readSource(_at) / 9.0;
+    }
+  }
+  float _now = luma(uApplyBaseCurve ? slUntone(_n) : _n);
+  float _was = luma(uApplyBaseCurve ? slUntone(_s) : _s);
+  return ${EXPR.lift};
+}
+#endif
 `;
 
 // ── Wavelet à trous (five scales, B3-spline detail shrinkage) ──────────────
@@ -209,7 +249,7 @@ const ATROUS_GLSL = `
     float _e = ${EXPR.atrousSpread};
     float _kL = adnKeep(${EXPR.atrousStandOut});
     float _L = ${EXPR.atrousLuma};
-    c = ${EXPR.atrousRecombine};
+    c.rgb = ${EXPR.atrousRecombine};
 `;
 
 // ── Bilateral (edge-aware, two Radius either way) ──────────────────────────
@@ -240,7 +280,7 @@ const BILATERAL_GLSL = `
         _w += _ww;
       }
     }
-    c = _w > 0.0 ? _acc / _w : _ctr;
+    c.rgb = _w > 0.0 ? _acc / _w : _ctr;
 `;
 
 // ── Non-local means (3×3 patches, 5×5 search plus a Quality ring) ──────────
@@ -271,22 +311,39 @@ const NLM_GLSL = `
         _w += _ww;
       }
     }
-    c = _w > 0.0 ? _acc / _w : _ctr;
+    c.rgb = _w > 0.0 ? _acc / _w : _ctr;
 `;
 
 // Bilateral and non-local means take the first of the five draws; the later
-// draws leave `c` as the previous draw left it.
+// draws leave `c` as the previous draw left it. The fourth channel carries one
+// over the lift from the first draw on: 1, as the input has it, is no lift, and
+// it fits the [0, 1] a GPU without float targets keeps.
 const PASS_GLSL = `
 {
   int _alg = int(algo + 0.5);
   float _pass = float(uPassIndex);
-  vec3 _ctr = c;
+#if SL_PROCESS_VERSION >= 2
+  vec3 _ctr = c.rgb;
+  if (uPassIndex == 0 && fromSource == 0) c.a = 1.0 / adnLift(vUv);
+  float _lift = 1.0 / c.a;
+#else
+  // The first draw samples its own pixel as the three-channel pass of 1.3.0
+  // did, so version 1 photos come out the same to the bit.
+  vec3 _ctr = uPassIndex == 0 ? readPrev(vUv) : c.rgb;
+  const float _lift = 1.0;
+#endif
   if (_alg == ${ALGO_CODE.bilateral}) {
     if (uPassIndex == 0) {${BILATERAL_GLSL}    }
   } else if (_alg == ${ALGO_CODE.nlm}) {
     if (uPassIndex == 0) {${NLM_GLSL}    }
   } else if (uPassIndex < int(scales)) {${ATROUS_GLSL}  }
 }
+`;
+
+// A photo that keeps the older reading draws the source over the stage's input
+// first, with the lift at 1. Drawn for no other photo.
+const SOURCE_GLSL = `
+c = vec4(readSource(vUv), 1.0);
 `;
 
 const PASS_KNOBS = [
@@ -352,12 +409,17 @@ export function stageFor(value: unknown): ProcessingStageContribution | null {
     // keys instead.
     uniforms: INLINE_UNIFORMS,
     dataKeys: passUniforms.map((u) => u.key),
+    // Version 1 photos always read the source.
+    reads: "current",
+    readsCurrentFrom: 2,
     passes: [
+      { channels: 4, glsl: SOURCE_GLSL, iterations: { key: FROM_SOURCE, max: 1 }, uniforms: [fromSource] },
       {
+        channels: 4,
         glsl: PASS_GLSL,
         helpers: PASS_HELPERS,
         iterations: 5,
-        uniforms: passUniforms,
+        uniforms: [...passUniforms, fromSource],
       },
     ],
   };

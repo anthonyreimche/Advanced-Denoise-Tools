@@ -20,5 +20,7 @@
   "Highlights": "高光",
   "Radius": "半径",
   "Strength": "强度",
-  "Quality": "质量"
+  "Quality": "质量",
+  "Update noise reduction": "更新降噪",
+  "This photo's noise reduction is worked out from the photo before tools such as Lens Correction, Flat Field & Dark Frame or RAW Denoise, as before version 1.4.0, so it undoes part of what they did. Update it to keep all of their work. Its look can change. Undo puts it back.": "与 1.4.0 版之前一样，这张照片的降噪是根据镜头校正、平场与暗场或 RAW 降噪等工具处理之前的照片计算的，因此会抵消它们的部分效果。更新后可完整保留这些工具的效果。照片的外观可能会改变，撤销可恢复原样。"
 }
