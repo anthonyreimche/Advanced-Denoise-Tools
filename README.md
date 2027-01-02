@@ -20,6 +20,8 @@ later doesn't change photos you've already denoised; to switch one, use the
 method buttons at the top of **Detail ▸ Noise Reduction**. Only that photo's
 method runs on it.
 
+![Three sliders clear the coloured speckle and the grain from a tower at night, under buttons for three methods.](media/clip-methods.webp)
+
 Choosing **Off** hands every photo back to the built-in noise reduction, so
 photos denoised with this extension show without it until you pick a method
 again. Their settings stay in their edits.

@@ -1,10 +1,15 @@
 {
   "id": "advanced-denoise",
   "name": "Advanced Denoise",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minAppVersion": "3.2.11",
   "description": "GPU noise reduction with three methods: Wavelet (à trous), Bilateral and Non-local means. Turn it on in Preferences; each photo keeps its own method, set in Develop ▸ Detail.",
   "icon": "https://cdn.jsdelivr.net/gh/anthonyreimche/Advanced-Denoise-Tools@main/media/icon-2.jpg",
+  "screenshots": [
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Advanced-Denoise-Tools@main/media/still.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Advanced-Denoise-Tools@main/media/clip-methods.webp",
+    "https://cdn.jsdelivr.net/gh/anthonyreimche/Advanced-Denoise-Tools@main/media/panel.webp"
+  ],
   "author": "Anthony Reimche",
   "main": "dist/index.js",
   "categories": ["Develop", "Detail"],
